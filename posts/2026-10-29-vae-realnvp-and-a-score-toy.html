@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VAE, RealNVP, and a Score Toy | Juan Carlos</title>
+
+    <meta name="description" content="A comparison of VAE, RealNVP, and a fixed-noise score toy through three experiments, their limitations, and connections to diffusion models." />
+    <meta name="author" content="Juan Carlos" />
+    <link rel="canonical" href="https://juancopi81.github.io/posts/2026-10-29-vae-realnvp-and-a-score-toy.html" />
+    <link rel="alternate" type="application/rss+xml" title="Juan Carlos — Research Log" href="https://juancopi81.github.io/feed.xml" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Juan Carlos" />
+    <meta property="og:title" content="VAE, RealNVP, and a Score Toy" />
+    <meta property="og:description" content="A comparison of VAE, RealNVP, and a fixed-noise score toy through three experiments, their limitations, and connections to diffusion models." />
+    <meta property="og:url" content="https://juancopi81.github.io/posts/2026-10-29-vae-realnvp-and-a-score-toy.html" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="https://juancopi81.github.io/assets/social/2026-10-29-vae-realnvp-and-a-score-toy.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="VAE, RealNVP, and a Score Toy, with MNIST reconstructions from the VAE experiment." />
+    <meta property="article:published_time" content="2026-10-29" />
+    <meta property="article:author" content="Juan Carlos" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@juancopi81" />
+    <meta name="twitter:creator" content="@juancopi81" />
+    <meta name="twitter:title" content="VAE, RealNVP, and a Score Toy" />
+    <meta name="twitter:description" content="A comparison of VAE, RealNVP, and a fixed-noise score toy through three experiments, their limitations, and connections to diffusion models." />
+    <meta name="twitter:image" content="https://juancopi81.github.io/assets/social/2026-10-29-vae-realnvp-and-a-score-toy.png" />
+    <meta name="twitter:image:alt" content="VAE, RealNVP, and a Score Toy, with MNIST reconstructions from the VAE experiment." />
+    <link rel="stylesheet" href="../styles.css" />
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [["\\(", "\\)"]],
+          displayMath: [["\\[", "\\]"]],
+        },
+        svg: {
+          fontCache: "global",
+        },
+      };
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+    <script data-goatcounter="https://juancopi81.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+    <style>
+      .ai-note {
+        background: var(--accent-soft);
+        border-left: 3px solid var(--accent);
+        border-radius: 0 8px 8px 0;
+        margin: 0 0 28px;
+        padding: 16px 20px;
+      }
+
+      .post-content .ai-note p {
+        font-size: 15px;
+        margin: 0;
+      }
+
+      .model-comparison table {
+        min-width: 740px;
+      }
+
+      .model-comparison:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 4px;
+      }
+
+      .score-field-grid {
+        display: grid;
+        gap: 20px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .score-field-grid .post-figure {
+        min-width: 0;
+      }
+
+      .post-figure > a {
+        display: block;
+      }
+
+      .post-figure > a:focus-visible {
+        border-radius: 8px;
+        outline: 2px solid var(--accent);
+        outline-offset: 4px;
+      }
+
+      @media (max-width: 600px) {
+        .score-field-grid {
+          gap: 0;
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page post-page">
+      <nav class="nav post-nav-top">
+        <a href="../index.html">Home</a>
+        <a href="../projects.html">Projects</a>
+        <a href="../writing.html">Writing</a>
+        <a href="../about.html">About</a>
+      </nav>
+
+      <article class="post-content">
+        <header class="post-header">
+          <p class="eyebrow">Research Log</p>
+          <h1>VAE, RealNVP, and a Score Toy</h1>
+          <p class="post-meta">October 29, 2026 · Generative models · Diffusion</p>
+        </header>
+
+        <aside class="ai-note" aria-label="AI assistance disclosure">
+          <p><strong>AI assistance:</strong> This post grew out of my study notes, experiments, and explanations. I used AI to help organize the material, review technical accuracy, and edit grammar and clarity while preserving my voice. AI also helped prepare the page and social preview.</p>
+        </aside>
+
+        <section class="post-introduction">
+          <p>
+            Over the past few days, I've been revisiting three different approaches to generative modeling: VAE, RealNVP, and score models—in this case, a "toy" version with one fixed noise level. They all use probability theory and distributions from which we know how to sample, like a standard normal, to study complex data distributions, such as distributions over images.
+          </p>
+          <p>
+            These methods have different strategies, with their own advantages and limitations, and show us how researchers come up with different architectures using common knowledge. Seeing them in retrospect could make you feel like "I could have thought of that..." but <a href="https://www.merriam-webster.com/dictionary/twenty-twenty%20hindsight">"hindsight is 20/20"</a>. All three use clever insights and engineering tricks that are worth studying carefully.
+          </p>
+          <p>
+            On a personal note, I believe RealNVP is a very clever idea and a wonderful implementation. When I first learned about the change-of-variables theorem in <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w06_stat110_transformations_convolutions.md">Stat 110</a>, I immediately thought that these transformations should be useful in a generative model, and here I am reading about normalizing flows. I wonder if we can still squeeze any more out of this method.
+          </p>
+          <p>
+            Today, I want to briefly summarize some notes and experiments about these models, aiming to better organize what I have learned before moving forward.
+          </p>
+        </section>
+
+        <section class="post-section" aria-labelledby="models-and-experiments">
+          <h2 id="models-and-experiments">Models and Experiments</h2>
+          <p>
+            This post does not aim to go into the details of each model or explain the specifics of the code used as learning material to explore the concepts in a practical manner. For that, I highly recommend going to the following links:
+          </p>
+          <ul>
+            <li>VAE: <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w11_cs236_vae.md">Notes</a> — <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notebooks/w11_minimal_vae_mnist_solved.ipynb">Experiment</a>.</li>
+            <li>RealNVP: <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w12_cs236_normalizing_flows.md">Notes</a> — <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notebooks/w12_realnvp_2d_blobs_solved.ipynb">Experiment</a>.</li>
+            <li>Toy Score Model: <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w07_conditional_expectation_in_diffusion.md">Notes</a> — <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/mini_projects/checkpoint_02_toy_score_matching/report.md">Experiment</a>.</li>
+          </ul>
+          <p>
+            Instead, what I would like to do here is show a concise comparison of these methods (see the table below) and share some general observations about the results from the experiments.
+          </p>
+          <p>
+            Finally, I want to add a small section about how these models connect with diffusion models and leave some open questions that I might revisit later in the blog.
+          </p>
+        </section>
+
+        <section class="post-section" aria-labelledby="model-comparison">
+          <h2 id="model-comparison">Model Comparison</h2>
+          <p>
+            The table below compares the three experiments linked in the "Models and Experiments" section. It focuses on the specific setups we used. So, for example, "Observed limitation" should be read in the context of these experiments, rather than as a general claim about how the model families perform.
+          </p>
+          <div class="table-wrap model-comparison" role="region" aria-labelledby="model-comparison" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col">What it learns</th>
+                  <th scope="col">Training objective</th>
+                  <th scope="col">Generation in our experiment</th>
+                  <th scope="col">Observed limitation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">VAE</th>
+                  <td>Encoder and decoder conditional distributions</td>
+                  <td>Minimize negative ELBO: expected reconstruction loss plus KL from approximate posterior to prior</td>
+                  <td>Sample a latent from the prior and display the decoder's mean image</td>
+                  <td>Several reconstructed digits remained blurry or ambiguous</td>
+                </tr>
+                <tr>
+                  <th scope="row">RealNVP</th>
+                  <td>An invertible mapping between data and latent spaces</td>
+                  <td>Maximize exact model log-likelihood with the Jacobian correction</td>
+                  <td>Sample from the base distribution and apply the inverse data-to-latent map</td>
+                  <td>With one layer, the first generated coordinate must remain Gaussian.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Fixed-noise score toy</th>
+                  <td>The marginal score of the noisy-data distribution at one noise level</td>
+                  <td>Minimize MSE against conditional Gaussian corruption scores</td>
+                  <td><strong>Not implemented</strong>; the experiment learns and evaluates a score field</td>
+                  <td>Held-out marginal-score error remained after 20 updates</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Let's now explore some results from each experiment to look more closely at the concepts presented in the table.
+          </p>
+
+          <h3>VAE</h3>
+          <figure class="post-figure">
+            <a href="../assets/posts/generative-toolkit-vae-reconstructions.png" aria-label="Open the VAE reconstruction figure at full size">
+              <img src="../assets/posts/generative-toolkit-vae-reconstructions.png" alt="Four rows of selected MNIST digits: original images, reconstructions before training, and reconstructions after training using encoder means or sampled latents" width="1308" height="575" loading="lazy" />
+            </a>
+          </figure>
+          <p>
+            This panel demonstrates how our VAE experiment learns to reconstruct selected images from MNIST. In this experiment, we used a two-dimensional latent space and trained for five epochs. The first row shows the original images. In the second row, we see the noisy-looking outputs produced before training. Rows 3 and 4 show how, after training, the reconstructions begin to resemble the input digits. Row 3 uses the <strong>encoder's mean latent vector</strong>, while row 4 uses a <strong>latent sampled from the encoder's distribution</strong>.
+          </p>
+          <p>
+            Reconstructions in rows 3 and 4 still show limitations. The digits 0 and 1 are recognizable, while several other digits remain blurry and ambiguous. For example, the reconstructions of 4, 5, 8, and 9 look very similar despite coming from different input digits.
+          </p>
+          <p>
+            <em>Source: <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notebooks/w11_minimal_vae_mnist_solved.ipynb">Week 11 solved notebook</a>. Related post: <a href="2026-10-01-when-the-vae-meets-monte-carlo.html">When the VAE Meets Monte Carlo</a>.</em>
+          </p>
+
+          <h3>RealNVP</h3>
+          <figure class="post-figure">
+            <a href="../assets/posts/generative-toolkit-realnvp-first-coordinate.png" aria-label="Open the RealNVP comparison figure at full size">
+              <img src="../assets/posts/generative-toolkit-realnvp-first-coordinate.png" alt="One-layer RealNVP samples compared with four data blobs, beside first-coordinate histograms for the data and one- and six-layer models" width="990" height="390" loading="lazy" />
+            </a>
+          </figure>
+          <p>
+            This figure shows results from RealNVP models trained on two-dimensional data. On the left, we have the synthetic data from our experiment compared against generated samples from a one-layer model. The right panel compares the first-coordinate marginal of the original data with those of the one- and six-layer models' generated samples.
+          </p>
+          <p>
+            The one-layer model <strong>leaves its first coordinate unchanged</strong>, so its generated first-coordinate marginal has the same Gaussian distribution as the first coordinate of our base distribution. The six-layer model alternates which coordinate is transformed, allowing both coordinates to change across layers. In the right panel, it captures the bimodal shape of the data's first coordinate.
+          </p>
+          <p>
+            The six-layer model captures the two main peaks. The histograms still differ, but finite samples also produce differences, so this plot alone does not tell us how much error remains in the learned distribution.
+          </p>
+          <p>
+            <em>Source: <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notebooks/w12_realnvp_2d_blobs_solved.ipynb">Week 12 solved notebook</a>. Related post: <a href="2026-07-16-transforming-random-variables.html">Changing Variables Without Changing Probability</a>.</em>
+          </p>
+
+          <h3>Fixed-noise Score Toy</h3>
+          <div class="score-field-grid">
+            <figure class="post-figure">
+              <a href="../assets/posts/generative-toolkit-analytical-score-field.png" aria-label="Open the analytical score field at full size">
+                <img src="../assets/posts/generative-toolkit-analytical-score-field.png" alt="Analytical noisy-mixture score field shown as green arrows over clean data points" width="2370" height="2369" loading="lazy" />
+              </a>
+              <figcaption>Analytical score field</figcaption>
+            </figure>
+            <figure class="post-figure">
+              <a href="../assets/posts/generative-toolkit-learned-score-field.png" aria-label="Open the learned score field at full size">
+                <img src="../assets/posts/generative-toolkit-learned-score-field.png" alt="Direct-score model predictions after 20 updates shown as red arrows over clean data points" width="2370" height="2369" loading="lazy" />
+              </a>
+              <figcaption>Learned score field after 20 updates</figcaption>
+            </figure>
+          </div>
+          <p>
+            The plots show the vector fields of the analytical score and the learned score. We can see the magnitude and direction of the scores at different points on the grid. The analytical field shows the true score of the noisy-data distribution, with vectors pointing in the direction of increasing log density. In the learned field, after 20 updates, the vectors seem to point more broadly toward the central region of the grid, consistent with a model that is <strong>still underfitted</strong>.
+          </p>
+          <p>
+            <em>Source: <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/mini_projects/checkpoint_02_toy_score_matching/report.md">Week 8 toy score-matching report</a>, direct-score run. The blue dots are clean data shown for context. Related post: <a href="2026-07-30-two-ways-to-learn-the-same-score-field.html">Two Ways to Learn the Same Score Field</a>.</em>
+          </p>
+        </section>
+
+        <section class="post-section" aria-labelledby="connection-to-diffusion">
+          <h2 id="connection-to-diffusion">Connection to Diffusion</h2>
+          <p>
+            I started this post by mentioning how these three approaches use probability theory and simple distributions to study more complex data distributions. But the connections don't stop there:
+          </p>
+          <ul>
+            <li>VAEs and related autoencoders are used in latent diffusion models, where we compress the data before applying diffusion. The goal here is to reduce computational costs by running diffusion in a smaller latent representation of complex data, like images or sound (see <a href="https://arxiv.org/abs/2112.10752">Latent Diffusion Models</a> and <a href="https://arxiv.org/abs/2301.12503">AudioLDM</a>).</li>
+            <li>The score toy is a step toward a score-based diffusion model: it already includes Gaussian forward corruption and a training objective that teaches the network to approximate the marginal score of the noisy-data distribution. To develop this toy into a full diffusion model, we still need to train across multiple noise levels, give the model the corresponding noise level, and add a proper sampling procedure that moves from a suitable high-noise distribution toward the data distribution.</li>
+            <li>Score-based diffusion also has a deterministic formulation through the <a href="https://arxiv.org/html/2011.13456v2#S4.SS3">probability-flow ODE</a>, which connects it to continuous normalizing flows. The details of this connection are outside the scope of this post.</li>
+          </ul>
+        </section>
+
+        <section class="post-section" aria-labelledby="what-i-think-i-learned">
+          <h2 id="what-i-think-i-learned">What I Think I Learned</h2>
+          <p>
+            Probability is such a powerful tool! We just saw three different approaches to generative modeling, using ideas about conditional and marginal distributions—from the very clever engineering of RealNVP to learning a vector field in the score toy. It kind of makes you feel bad because, having the pieces, you didn’t think of that solution yourself—or maybe <strong>you</strong> did? But it also makes me hopeful and makes me wonder whether there are still many open ideas to explore. I think there are.
+          </p>
+          <p>
+            Personally, this review helped me clarify theoretical concepts, such as conditional expectations and marginal distributions, in a practical way and see how those concepts become images you can inspect, vector fields you can compare, and loss curves going down. One thing I’d like to highlight from this exploration is RealNVP. I wasn’t very familiar with this architecture, and I was amazed by how they made an invertible mapping work inside a complex neural network! <em>Chapeau!</em>
+          </p>
+        </section>
+
+        <section class="post-section" aria-labelledby="open-questions">
+          <h2 id="open-questions">Open Questions</h2>
+          <ul>
+            <li>Stat 110 also presents the <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w03_stat110_normal_dist.md">universality of the uniform</a> before the change-of-variables topic. I'd like to explore more deeply how inverse-CDF sampling relates to the change-of-variables formula for densities.</li>
+            <li>I haven't explored the connection between RealNVP and diffusion models in much detail in this post. How does the probability-flow ODE connect diffusion models to continuous normalizing flows?</li>
+            <li>I mentioned that VAEs can help reduce the computational cost of diffusion models. What are the trade-offs of working in latent space versus pixel space?</li>
+          </ul>
+        </section>
+
+        <section class="post-section" aria-labelledby="references">
+          <h2 id="references">References</h2>
+          <ul class="references">
+            <li><a href="https://arxiv.org/abs/1312.6114">Diederik P. Kingma and Max Welling: Auto-Encoding Variational Bayes</a>.</li>
+            <li><a href="https://arxiv.org/abs/1605.08803">Laurent Dinh, Jascha Sohl-Dickstein, and Samy Bengio: Density estimation using Real NVP</a>.</li>
+            <li><a href="https://arxiv.org/abs/2011.13456">Yang Song et al.: Score-Based Generative Modeling through Stochastic Differential Equations</a>.</li>
+            <li><a href="https://arxiv.org/abs/2112.10752">Robin Rombach et al.: High-Resolution Image Synthesis with Latent Diffusion Models</a>.</li>
+            <li><a href="https://arxiv.org/abs/2301.12503">Haohe Liu et al.: AudioLDM: Text-to-Audio Generation with Latent Diffusion Models</a>.</li>
+          </ul>
+        </section>
+      </article>
+
+    <p class="post-nav"><a href="../writing.html">Back to writing</a></p>
+
+    <footer class="footer">
+      <p>Find me online or get in touch.</p>
+      <div class="links">
+        <a href="https://github.com/juancopi81">GitHub</a>
+        <a href="https://huggingface.co/juancopi81">Hugging Face</a>
+        <a href="https://www.linkedin.com/in/juancarlospinerosp/">LinkedIn</a>
+        <a href="https://x.com/juancopi81">X / Twitter</a>
+        <a href="mailto:juancopi_81@hotmail.com">Email</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

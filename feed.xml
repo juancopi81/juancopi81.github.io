@@ -5,8 +5,16 @@
     <link>https://juancopi81.github.io/writing.html</link>
     <description>Research logs, derivations, and tutorials from personal machine learning projects, including an ongoing series rebuilding diffusion models from first principles.</description>
     <language>en-us</language>
-    <lastBuildDate>Thu, 01 Oct 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Thu, 29 Oct 2026 00:00:00 +0000</lastBuildDate>
     <atom:link href="https://juancopi81.github.io/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>VAE, RealNVP, and a Score Toy</title>
+      <link>https://juancopi81.github.io/posts/2026-10-29-vae-realnvp-and-a-score-toy.html</link>
+      <guid isPermaLink="true">https://juancopi81.github.io/posts/2026-10-29-vae-realnvp-and-a-score-toy.html</guid>
+      <pubDate>Thu, 29 Oct 2026 00:00:00 +0000</pubDate>
+      <description>A comparison of VAE, RealNVP, and a fixed-noise score toy through three experiments, their limitations, and connections to diffusion models.</description>
+      <media:thumbnail url="https://juancopi81.github.io/assets/social/2026-10-29-vae-realnvp-and-a-score-toy.png" />
+    </item>
     <item>
       <title>When the VAE Meets Monte Carlo</title>
       <link>https://juancopi81.github.io/posts/2026-10-01-when-the-vae-meets-monte-carlo.html</link>
