@@ -405,8 +405,7 @@ elif objective == "score":
             Even if our network predicted the marginal score exactly, we’d still have this loss on average over fresh pairs.
           </p>
           <p>
-            <strong>The score error.</strong> In my first pass, I wrote that \(y\) was the analytical score. What I’d missed was the averaging over all the possible targets once I know \(x_t\).
-            This is where <a href="#eq-score-identity">identity (3)</a> kicks in. It tells us that \(m(x_t)\) is the marginal score, \(\nabla_{x_t}\log p_t(x_t)\).
+            <strong>The score error.</strong> This is where <a href="#eq-score-identity">identity (3)</a> kicks in. It tells us that \(m(x_t)\) is the marginal score, \(\nabla_{x_t}\log p_t(x_t)\).
             So the term we can improve compares the marginal score to the network’s score. That’s what we measured in the “Validation score MSE” column.
           </p>
         </section>
