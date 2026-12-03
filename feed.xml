@@ -5,8 +5,16 @@
     <link>https://juancopi81.github.io/writing.html</link>
     <description>Research logs, derivations, and tutorials from personal machine learning projects, including an ongoing series rebuilding diffusion models from first principles.</description>
     <language>en-us</language>
-    <lastBuildDate>Thu, 29 Oct 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Thu, 03 Dec 2026 00:00:00 +0000</lastBuildDate>
     <atom:link href="https://juancopi81.github.io/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>You Won’t Break the Floor: Part 1</title>
+      <link>https://juancopi81.github.io/posts/2026-12-03-you-wont-break-the-floor-part-1.html</link>
+      <guid isPermaLink="true">https://juancopi81.github.io/posts/2026-12-03-you-wont-break-the-floor-part-1.html</guid>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Why was our validation loss 3.47 when the score error was 1.41? Two kinds of uncertainty give the expected score-objective loss a floor of about 2.11.</description>
+      <media:thumbnail url="https://juancopi81.github.io/assets/social/2026-12-03-you-wont-break-the-floor-part-1.png" />
+    </item>
     <item>
       <title>VAE, RealNVP, and a Score Toy</title>
       <link>https://juancopi81.github.io/posts/2026-10-29-vae-realnvp-and-a-score-toy.html</link>

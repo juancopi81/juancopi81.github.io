@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>You Won’t Break the Floor: Part 1 | Juan Carlos</title>
+
+    <meta name="description" content="Why was our validation loss 3.47 when the score error was 1.41? Two kinds of uncertainty give the expected score-objective loss a floor of about 2.11." />
+    <meta name="author" content="Juan Carlos" />
+    <link rel="canonical" href="https://juancopi81.github.io/posts/2026-12-03-you-wont-break-the-floor-part-1.html" />
+    <link rel="alternate" type="application/rss+xml" title="Juan Carlos — Research Log" href="https://juancopi81.github.io/feed.xml" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Juan Carlos" />
+    <meta property="og:title" content="You Won’t Break the Floor: Part 1" />
+    <meta property="og:description" content="Why was our validation loss 3.47 when the score error was 1.41? Two kinds of uncertainty give the expected score-objective loss a floor of about 2.11." />
+    <meta property="og:url" content="https://juancopi81.github.io/posts/2026-12-03-you-wont-break-the-floor-part-1.html" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="https://juancopi81.github.io/assets/social/2026-12-03-you-wont-break-the-floor-part-1.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Social card for You Won’t Break the Floor: Part 1" />
+    <meta property="article:published_time" content="2026-12-03" />
+    <meta property="article:author" content="Juan Carlos" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@juancopi81" />
+    <meta name="twitter:creator" content="@juancopi81" />
+    <meta name="twitter:title" content="You Won’t Break the Floor: Part 1" />
+    <meta name="twitter:description" content="Why was our validation loss 3.47 when the score error was 1.41? Two kinds of uncertainty give the expected score-objective loss a floor of about 2.11." />
+    <meta name="twitter:image" content="https://juancopi81.github.io/assets/social/2026-12-03-you-wont-break-the-floor-part-1.png" />
+    <meta name="twitter:image:alt" content="Social card for You Won’t Break the Floor: Part 1" />
+    <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="../assets/posts/score-loss-floor/entry.css" />
+    <script defer src="../assets/posts/score-loss-floor/widgets.js"></script>
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [["\\(", "\\)"]],
+          displayMath: [["\\[", "\\]"]],
+        },
+        svg: {
+          fontCache: "global",
+        },
+      };
+    </script>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"
+    ></script>
+    <script data-goatcounter="https://juancopi81.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  </head>
+  <body>
+    <main class="page post-page">
+      <nav class="nav post-nav-top">
+        <a href="../index.html">Home</a>
+        <a href="../projects.html">Projects</a>
+        <a href="../writing.html">Writing</a>
+        <a href="../about.html">About</a>
+      </nav>
+
+      <article class="post-content math-note">
+        <header class="post-header">
+          <p class="eyebrow">Research Log</p>
+          <h1>You Won’t Break the Floor: Part 1</h1>
+          <p class="post-meta">December 3, 2026 · Diffusion · Score matching</p>
+        </header>
+
+        <section class="post-section">
+          <h2>The Question</h2>
+          <p>
+            In a <a href="2026-07-30-two-ways-to-learn-the-same-score-field.html">previous post</a>,
+            I shared a small experiment in which we trained a machine learning model to help us calculate a score field.
+            In that experiment, we tested two approaches.
+          </p>
+          <ul>
+            <li>Predict the clean sample, \(x_0\), given the noisy point \(x_t\). Use that prediction to manually calculate the score.</li>
+            <li>Predict the score directly as the output of our model.</li>
+          </ul>
+          <p>The code explains the approaches better.</p>
+
+          <div class="code-sample">
+            <div class="code-sample-header">
+              <span>train.py</span>
+              <span>lines 131–135</span>
+            </div>
+            <pre><code>if TRAIN_CONFIG["objective"] == "x0":
+    target = train_x0
+elif TRAIN_CONFIG["objective"] == "score":
+    # Conditional Gaussian score target: -(xt - x0) / sigma^2.
+    target = -(train_xt - train_x0) / FORWARD_SIGMA**2</code></pre>
+          </div>
+
+          <div class="code-sample">
+            <div class="code-sample-header">
+              <span>evaluate.py</span>
+              <span>lines 77–81</span>
+            </div>
+            <pre><code>if objective == "x0":
+    # Tweedie's identity converts E[x0 | xt] to the marginal score.
+    scores = (predictions - noisy_points) / forward_sigma**2
+elif objective == "score":
+    scores = predictions</code></pre>
+          </div>
+
+          <p>The following table summarizes the results of the experiment.</p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Objective</th>
+                  <th>Final validation objective loss</th>
+                  <th>Validation score MSE</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>\(x_0\)</td>
+                  <td>0.181885</td>
+                  <td>0.727958</td>
+                </tr>
+                <tr>
+                  <td>Conditional score</td>
+                  <td>3.472780</td>
+                  <td>1.407152</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p>
+            In the conditional-score row, we got 3.47 by comparing the model’s prediction with the conditional score for each clean/noisy pair.
+            We got 1.41 by comparing the prediction with the marginal score at each noisy point. We can calculate that score exactly because we know the Gaussian mixture we sampled from.
+          </p>
+          <p>Looking at the table, two questions arise naturally.</p>
+          <ol class="question-list">
+            <li>Is there any way to make the losses of the two objectives comparable?</li>
+            <li>For the score objective, why are the “final validation objective loss” and the “validation score MSE” so far apart?</li>
+          </ol>
+          <p>My short answers are these.</p>
+          <ol>
+            <li>Yes, we can compare the losses, provided we convert them to the same units.</li>
+            <li>The expected score-objective loss has a floor of about 2.11, as we’ll see.</li>
+          </ol>
+          <p>I’ll start with the second question and leave the change of units for Part 2.</p>
+        </section>
+
+        <section class="post-section">
+          <h2>Why I Care</h2>
+          <p>
+            I believe the questions in this post are the kind of subtleties we need to understand to build the right intuition for these models.
+            We could rack our brains watching a loss curve bounce around a number. How would we know if the model was already hitting a floor we shouldn’t expect it to break?
+          </p>
+
+          <figure class="post-figure">
+            <a href="../assets/posts/score-loss-floor-validation.png">
+              <img src="../assets/posts/score-loss-floor-validation.png" width="1320" height="864" alt="Over 20 updates, validation loss falls from 4.18 to 3.47. Training loss fluctuates and ends at 3.39. Both curves stay above the dashed line at 2.11." />
+            </a>
+            <figcaption>Our conditional-score run still had room to improve after 20 updates. The dashed line marks the estimated floor for the expected loss on fresh noisy pairs.</figcaption>
+          </figure>
+
+          <p>
+            I also find it very exciting that Vincent was already exploring the connection between denoising and score matching in a
+            <a href="https://doi.org/10.1162/NECO_a_00142">2011 paper</a>.
+            He showed that the expected loss against the conditional score equals the error against the marginal score plus a constant that doesn’t depend on the model.
+            That’s the floor I want to work out for our three blobs.
+            Years later, the same idea shows up in <a href="https://arxiv.org/abs/1907.05600">Song and Ermon’s score models (2019)</a> and in <a href="https://arxiv.org/abs/2006.11239">Ho and colleagues’ diffusion models (2020)</a>.
+          </p>
+        </section>
+
+        <section class="post-section">
+          <h2>Setup and Definitions</h2>
+          <h3>Eve’s law</h3>
+          <p>Also known as the law of total variance, Eve’s law states that</p>
+
+          <div class="math-block equation-numbered" id="eq-total-variance">
+            <div class="equation-content">
+              \[
+              \begin{aligned}
+              \operatorname{Var}(Y) &= \mathbb E[\operatorname{Var}(Y\mid X)] \\
+                                    &\quad + \operatorname{Var}(\mathbb E[Y\mid X]).
+              \end{aligned}
+              \]
+            </div>
+            <span class="equation-number" aria-label="Equation 1">\((1)\)</span>
+          </div>
+
+          <p>Here’s the interpretation.</p>
+          <ul>
+            <li>\(\mathbb E[\operatorname{Var}(Y\mid X)]\) is the average within-group variance.</li>
+            <li>\(\operatorname{Var}(\mathbb E[Y\mid X])\) is the between-group variance.</li>
+          </ul>
+          <p>The law might look cryptic presented this way, but I hope we’ll have a solid intuition for it by the end of this post.</p>
+
+          <h3>Score function</h3>
+          <p>In <a href="2026-06-25-score-of-a-gaussian.html">Score of a Gaussian</a>, we derived the conditional score in one dimension for Gaussian noise with standard deviation \(\sigma\).</p>
+
+          <div class="math-block equation-numbered" id="eq-conditional-score">
+            <div class="equation-content">
+              \[
+              \nabla_{x_t}\log p(x_t\mid x_0)=\frac{x_0-x_t}{\sigma^2}.
+              \]
+            </div>
+            <span class="equation-number" aria-label="Equation 2">\((2)\)</span>
+          </div>
+
+          <h3>Score identity</h3>
+          <p>
+            How do we go from the conditional score to the marginal score?
+            We showed this in equation (4) of <a href="2026-07-23-averaging-paths-to-the-peaks-of-our-mountains.html">Averaging Paths to the Peaks of Our Mountains</a>.
+          </p>
+
+          <div class="math-block equation-numbered" id="eq-score-identity">
+            <div class="equation-content">
+              \[
+              \nabla_{x_t}\log p_t(x_t)
+              = \mathbb E\!\left[\nabla_{x_t}\log p(x_t\mid x_0)\mid x_t\right].
+              \]
+            </div>
+            <span class="equation-number" aria-label="Equation 3">\((3)\)</span>
+          </div>
+
+          <h3>Posterior variance</h3>
+          <p>Take \(x_0\sim\mathcal N(\mu,\tau^2)\) and corrupt it with a forward process,</p>
+          <div class="math-block">
+            \[
+            x_t=x_0+\sigma\epsilon,\qquad \epsilon\perp x_0,\quad \epsilon\sim\mathcal N(0,1).
+            \]
+          </div>
+          <p>The posterior variance is given by</p>
+          <div class="math-block equation-numbered" id="eq-posterior-variance">
+            <div class="equation-content">
+              \[
+              \operatorname{Var}(x_0\mid x_t)=\frac{\tau^2\sigma^2}{\tau^2+\sigma^2}.
+              \]
+            </div>
+            <span class="equation-number" aria-label="Equation 4">\((4)\)</span>
+          </div>
+          <p>The full derivation is available in <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w04_conditioning_in_diffusion.md">these notes</a>.</p>
+
+          <h3>Dataset</h3>
+          <p>
+            The experiment uses a synthetic dataset of three two-dimensional Gaussian blobs.
+            Their centers \(\mu_k\) are \((-2,-2)\), \((0,2)\), and \((2,-1)\). The blob spread \(\tau\) and the noise level \(\sigma\) are both fixed at 0.5.
+            We draw our clean samples by choosing a blob with equal probability and then drawing
+          </p>
+          <div class="math-block">
+            \[
+            x_0\mid k\sim\mathcal N(\mu_k,\tau^2 I).
+            \]
+          </div>
+        </section>
+
+        <section class="post-section">
+          <h2>Minimal Derivation</h2>
+          <p>
+            For the score-objective approach in our experiment, we can spell out what objective function we want to minimize and why.
+            On the one hand, the network should only have access to the noisy \(x_t\). The clean sample \(x_0\) that produced it is hidden from the network.
+            So our model must be a function of the observed \(x_t\) alone. This is for our simplified single-step process.
+            We could later add the time step \(t\) or other conditions as inputs. Let’s call the score our network predicts \(s(x_t)\).
+          </p>
+          <p>
+            On the other hand, when we make a training pair, we do know which \(x_0\) produced \(x_t\).
+            In our single-step process, \(x_t=x_0+\sigma\epsilon\), so <a href="#eq-conditional-score">equation (2)</a> gives us our conditional-score target \(y\).
+          </p>
+          <div class="math-block equation-numbered" id="eq-target">
+            <div class="equation-content">
+              \[
+              y=\nabla_{x_t}\log p(x_t\mid x_0)=\frac{x_0-x_t}{\sigma^2}=-\frac{\epsilon}{\sigma}.
+              \]
+            </div>
+            <span class="equation-number" aria-label="Equation 5">\((5)\)</span>
+          </div>
+          <p>Let’s use this result with our score model to create our training loss.</p>
+          <div class="math-block">
+            \[
+            \mathcal L=\frac1d\mathbb E\!\left[\lVert y-s(x_t)\rVert^2\right].
+            \]
+          </div>
+          <p>
+            Nice! In this equation, \(d\) is the number of coordinates, two in our case.
+            We’re averaging over coordinates, so every loss presented here is per coordinate. This is how PyTorch’s <code>nn.MSELoss</code> averages.
+          </p>
+          <p>But why should this loss have a floor in the first place? Let’s look at a simple example. Imagine that a gambler ends up with one dollar in two equally likely scenarios.</p>
+          <ul>
+            <li>They start with zero dollars and win one.</li>
+            <li>They start with two dollars and lose one.</li>
+          </ul>
+          <p>
+            You train a predictor that takes the gambler’s final balance, one dollar, as its input. You want your model to predict how much money the gambler started with.
+            Your model can output only one prediction, but two targets are valid!
+          </p>
+
+          <figure class="floor-widget" id="two-pairs" aria-labelledby="two-pairs-title">
+            <figcaption><h3 id="two-pairs-title">Two pairs, one input</h3></figcaption>
+            <p>Both pairs give us \(x_t=1\). Try predicting the starting balance \(x_0\). How low can you get the average loss?</p>
+            <div class="floor-widget-columns">
+              <div>
+                <svg class="pairs-line" viewBox="0 0 340 112" role="img" aria-label="Targets at 0 and 2, with mean 1 and model output 0.40">
+                  <path d="M26 64H314 M26 61v6 M98 61v6 M170 57v14 M242 61v6 M314 61v6" fill="none" stroke="#87909d"/>
+                  <g text-anchor="middle" fill="#505866">
+                    <text x="26" y="86">−1</text><text x="98" y="86">0</text><text x="170" y="86">1</text>
+                    <text x="242" y="86">2</text><text x="314" y="86">3</text>
+                    <text x="98" y="105">Pair A</text><text x="170" y="105">Mean</text><text x="242" y="105">Pair B</text>
+                  </g>
+                  <g fill="#24344f"><circle cx="98" cy="64" r="5"/><circle cx="242" cy="64" r="5"/></g>
+                  <path d="M170 53v21" fill="none" stroke="#245bb4" stroke-width="2" stroke-dasharray="3 2"/>
+                  <g class="pairs-marker" id="pairs-first-marker" transform="translate(126.8,0)">
+                    <text text-anchor="middle" y="27">0.40</text><path d="M-6 35H6L0 45Z"/>
+                  </g>
+                  <g class="pairs-marker" id="pairs-second-marker" transform="translate(242,0)" visibility="hidden" aria-hidden="true">
+                    <text text-anchor="middle" y="27">2.00</text><path d="M-6 35H6L0 45Z"/>
+                  </g>
+                </svg>
+                <div class="pairs-controls" hidden>
+                  <label for="pairs-output">Model output at \(x_t = 1\) <b id="pairs-output-value">0.40</b></label>
+                  <input type="range" id="pairs-output" min="-1" max="3" step="0.05" value="0.4" />
+                  <label class="pairs-copy"><input type="checkbox" id="pairs-copy" /> Let the model also see \(x_0\).</label>
+                </div>
+              </div>
+              <div>
+                <dl class="floor-widget-values">
+                  <div><dt>Pair A squared error</dt><dd id="pairs-a">0.16</dd></div>
+                  <div><dt>Pair B squared error</dt><dd id="pairs-b">2.56</dd></div>
+                  <div class="floor-widget-total"><dt>Average loss</dt><dd id="pairs-loss">1.36</dd></div>
+                </dl>
+                <div class="pairs-budget" aria-hidden="true"><i id="pairs-floor-bar"></i><i id="pairs-error-bar"></i></div>
+                <p class="floor-widget-note" id="pairs-decomposition">Floor 1 + prediction error 0.36.</p>
+              </div>
+            </div>
+            <p class="floor-widget-note">Each move here is one dollar. Looking at the final balance, can we tell whether the gambler won or lost that dollar? If we use the negative of the move as our target, the two answers are −1 and +1. The floor is again 1.</p>
+          </figure>
+
+          <p>
+            And here comes a very clever trick. We’ve used it already in <a href="2026-07-02-denoising-is-not-inversion.html">Denoising Is Not Inversion</a>.
+            I guess there are very rigorous ways to come up with this idea, but I prefer to frame it as the <em>wishful thinking</em> I first learned from Prof. Blitzstein in <a href="https://stat110.hsites.harvard.edu/">Stat 110</a>.
+          </p>
+          <p>
+            Once I see an \(x_t\), I’d like to know all the score targets \(y\) from the \((x_0,\epsilon)\) combinations that could have produced that \(x_t\).
+            I’d weight each possibility by how likely it is after seeing \(x_t\). That gives me
+          </p>
+          <div class="math-block">
+            \[
+            m(x_t)=\mathbb E[y\mid x_t].
+            \]
+          </div>
+          <p>
+            And then, as we usually do for squared-error loss (we’ll see why), let’s add and subtract \(m(x_t)\) inside our loss function.
+            I’ll write \(m\) and \(s\) for \(m(x_t)\) and \(s(x_t)\).
+          </p>
+          <div class="math-block">
+            \[
+            \frac1d\mathbb E\lVert y-s\rVert^2
+            =\frac1d\mathbb E\lVert (y-m)+(m-s)\rVert^2.
+            \]
+          </div>
+          <p>We can expand the square and use linearity to get</p>
+          <div class="math-block equation-numbered" id="eq-expansion">
+            <div class="equation-content">
+              \[
+              \begin{aligned}
+              \frac1d\mathbb E\lVert y-s\rVert^2
+                &= \frac1d\mathbb E\lVert y-m\rVert^2 \\
+                &\quad + \frac2d\mathbb E[(y-m)^\top(m-s)] \\
+                &\quad + \frac1d\mathbb E\lVert m-s\rVert^2.
+              \end{aligned}
+              \]
+            </div>
+            <span class="equation-number" aria-label="Equation 6">\((6)\)</span>
+          </div>
+          <p><a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w07_stat110_conditional_expectation_given_rv.md">Adam’s law</a>, also known as the tower property, says that \(\mathbb E[\mathbb E[Y\mid X]]=\mathbb E[Y]\). Taking that into account, we can rewrite the middle term of our loss as</p>
+          <div class="math-block">
+            \[
+            \begin{aligned}
+            &\frac2d\mathbb E[(y-m)^\top(m-s)] \\
+            &\quad = \frac2d\mathbb E\!\left[\mathbb E[(y-m)^\top(m-s)\mid x_t]\right].
+            \end{aligned}
+            \]
+          </div>
+          <p>Given \(x_t\), \(m(x_t)-s(x_t)\) is a constant, so we can pull it out of the inner expectation.</p>
+          <div class="math-block">
+            \[
+            \mathbb E[(y-m)^\top(m-s)\mid x_t]
+            =\mathbb E[y-m\mid x_t]^\top(m-s).
+            \]
+          </div>
+          <p>And \(\mathbb E[y-m\mid x_t]=\mathbb E[y\mid x_t]-m(x_t)\). But \(m(x_t)\) is defined as \(\mathbb E[y\mid x_t]\), so the difference is zero. That leaves us with</p>
+          <div class="math-block">
+            \[
+            \frac2d\mathbb E[(y-m)^\top(m-s)]=0.
+            \]
+          </div>
+          <p>And our loss in <a href="#eq-expansion">equation (6)</a> becomes</p>
+          <div class="math-block">
+            \[
+            \underbrace{\frac1d\mathbb E\lVert y-s\rVert^2}_{\text{training loss}}
+            = \underbrace{\frac1d\mathbb E\lVert y-m\rVert^2}_{\text{floor}}
+            + \underbrace{\frac1d\mathbb E\lVert m-s\rVert^2}_{\text{score error}}.
+            \]
+          </div>
+          <p>Wonderful! Our training loss finally reveals the two parts we were looking for.</p>
+          <p>
+            <strong>The floor.</strong> Notice that \(\frac1d\mathbb E\lVert y-m\rVert^2\) is independent of \(s(x_t)\), our model’s output.
+            Even if our network predicted the marginal score exactly, we’d still have this loss on average over fresh pairs.
+          </p>
+          <p>
+            <strong>The score error.</strong> In my first pass, I wrote that \(y\) was the analytical score. What I’d missed was the averaging over all the possible targets once I know \(x_t\).
+            This is where <a href="#eq-score-identity">identity (3)</a> kicks in. It tells us that \(m(x_t)\) is the marginal score, \(\nabla_{x_t}\log p_t(x_t)\).
+            So the term we can improve compares the marginal score to the network’s score. That’s what we measured in the “Validation score MSE” column.
+          </p>
+        </section>
+
+        <section class="post-section">
+          <h2>Inside the Floor</h2>
+          <p>And nothing stops us from digging further into our floor. Let’s use Adam’s law again.</p>
+          <div class="math-block">
+            \[
+            \begin{aligned}
+            \text{floor} &= \frac1d\mathbb E\lVert y-m(x_t)\rVert^2 \\
+              &= \frac1d\mathbb E\!\left[\mathbb E[\lVert y-m(x_t)\rVert^2\mid x_t]\right].
+            \end{aligned}
+            \]
+          </div>
+          <p>
+            Replacing \(m(x_t)\) with \(\mathbb E[y\mid x_t]\) gives us a conditional variance for each coordinate \(j\).
+          </p>
+          <div class="math-block">
+            \[
+            \operatorname{Var}(y_j\mid x_t)=\mathbb E[(y_j-\mathbb E[y_j\mid x_t])^2\mid x_t].
+            \]
+          </div>
+          <p>Adding up these variances gives us the trace of the conditional covariance matrix. So our floor is</p>
+          <div class="math-block">
+            \[
+            \text{floor} = \frac1d\mathbb E[\operatorname{tr}\operatorname{Cov}(y\mid x_t)].
+            \]
+          </div>
+          <p>
+            From <a href="#eq-target">equation (5)</a>, \(y=(x_0-x_t)/\sigma^2\).
+            Given \(x_t\), the shift by \(x_t\) is fixed, and we square the factor \(1/\sigma^2\) when we take the variance. Thus
+          </p>
+          <div class="math-block">
+            \[
+            \begin{aligned}
+            \operatorname{Cov}(y\mid x_t)&=\frac{1}{\sigma^4}\operatorname{Cov}(x_0\mid x_t), \\
+            \text{floor}&=\frac{1}{d\sigma^4}\mathbb E[\operatorname{tr}\operatorname{Cov}(x_0\mid x_t)].
+            \end{aligned}
+            \]
+          </div>
+          <p>
+            In our experiment, \(\sigma=0.5\), so \(1/\sigma^4=1/0.0625\).
+            We can take the inner covariance and use <a href="#eq-total-variance">Eve’s law</a>, where \(k\) is the blob.
+          </p>
+          <div class="math-block">
+            \[
+            \begin{aligned}
+            \operatorname{Cov}(x_0\mid x_t)
+              &=\underbrace{\mathbb E[\operatorname{Cov}(x_0\mid x_t,k)\mid x_t]}_{\text{within-blob}} \\
+              &\quad+\underbrace{\operatorname{Cov}(\mathbb E[x_0\mid x_t,k]\mid x_t)}_{\text{which-blob}}.
+            \end{aligned}
+            \]
+          </div>
+          <p>
+            Matching this derivation to the specifics of our experiment helps my intuition. We created a synthetic two-dimensional dataset from three Gaussian blobs.
+            The <em>within-blob</em> variance is the uncertainty about the clean point once we know the noisy point and the blob.
+            For each coordinate, it’s the posterior variance from <a href="#eq-posterior-variance">equation (4)</a>. With \(\tau=0.5\) and \(\sigma=0.5\), we get
+          </p>
+          <div class="math-block">
+            \[
+            \operatorname{Var}(x_{0,j}\mid x_t,k)=\frac{\tau^2\sigma^2}{\tau^2+\sigma^2}
+            =\frac{0.0625}{0.5}=0.125.
+            \]
+          </div>
+          <p>So the within-blob contribution per coordinate is \(0.125/\sigma^4=0.125/0.0625=2.0\), and our floor is</p>
+          <div class="math-block">
+            \[
+            \text{floor}=2.0+\frac{1}{d\sigma^4}\mathbb E\!\left[\operatorname{tr}\operatorname{Cov}(\mathbb E[x_0\mid x_t,k]\mid x_t)\right].
+            \]
+          </div>
+          <p>
+            The <em>which-blob</em> variance is a different type of uncertainty.
+            Several blobs might have generated the \(x_t\) we’re observing. Each gives us its own estimate of \(x_0\).
+            This term measures how far apart those estimates are, weighted by how likely each blob is given \(x_t\).
+          </p>
+          <p>
+            To get the which-blob contribution, we average that spread over noisy points drawn from our mixture and over both coordinates, then divide by \(\sigma^4\).
+            In my <a href="../assets/posts/score-loss-floor/study.html#step4">study notes</a>, three independent <a href="2026-10-01-when-the-vae-meets-monte-carlo.html">Monte Carlo</a> estimates of the whole floor ranged from 2.110 to 2.115.
+            In the noise sweep, a million samples at \(\sigma=0.5\) gave 2.115. So for our three blobs,
+          </p>
+          <div class="math-block">
+            \[
+            \text{floor} \approx \underbrace{2.0}_{\text{within-blob}}+\underbrace{0.11}_{\text{which-blob}}\approx 2.11.
+            \]
+          </div>
+          <p>
+            Our blobs are far apart. The which-blob contribution can be large between them, but few noisy points land there. That’s why its average is only about 0.11.
+          </p>
+
+          <figure class="floor-widget" id="which-blob" aria-labelledby="which-blob-title">
+            <figcaption><h3 id="which-blob-title">Which-blob part of the floor at each \(x_t\)</h3></figcaption>
+            <p>Start at a blob center and move into a dark band. What happens to the which-blob part? The dashed circles extend two noisy standard deviations from each center.</p>
+            <div class="floor-widget-columns">
+              <div>
+                <div class="blob-plane">
+                  <img src="../assets/posts/score-loss-floor/which-blob-map.png" width="680" height="680"
+                       alt="The which-blob contribution is close to zero around all three blob centers and highest along narrow bands between them." />
+                  <span class="blob-point" aria-hidden="true"></span>
+                </div>
+                <div class="blob-scale" aria-hidden="true"></div>
+                <div class="blob-ticks" aria-hidden="true"><span>0</span><span>0.72</span><span>2.89</span><span>≥ 6.5</span></div>
+              </div>
+              <div class="blob-inspector">
+                <div class="blob-controls" hidden>
+                  <p class="floor-widget-note">Move or tap on the map, or adjust the two coordinates.</p>
+                  <label for="blob-x">Horizontal coordinate <b id="blob-x-value">0.00</b></label>
+                  <input type="range" id="blob-x" min="-4.2" max="4.2" step="0.01" value="0" />
+                  <label for="blob-y">Vertical coordinate <b id="blob-y-value">2.00</b></label>
+                  <input type="range" id="blob-y" min="-4.2" max="4.2" step="0.01" value="2" />
+                </div>
+                <dl class="floor-widget-values">
+                  <div><dt>Within-blob</dt><dd>2.00</dd></div>
+                  <div><dt>Which-blob</dt><dd id="blob-which">0.00</dd></div>
+                  <div class="floor-widget-total"><dt>Floor at this point</dt><dd id="blob-total">2.00</dd></div>
+                </dl>
+                <noscript><p class="floor-widget-note">Values shown at \(x_t=(0,2)\).</p></noscript>
+              </div>
+            </div>
+            <p class="floor-widget-note">Which-blob variance in score units per coordinate, with \(\sigma = 0.5\). The colors use a square-root scale. Averaged over noisy samples, the which-blob part is about 0.11.</p>
+          </figure>
+        </section>
+
+        <section class="post-section">
+          <h2>What I Think I Learned</h2>
+          <p>
+            We found the floor, about 2.11, that answers the second question we started with. Back in the table, the two numbers differ by about 2.07.
+            We used different noise draws for the two measurements. Even with the same draws, the cross term needn’t average to zero on just 300 validation points. So I wouldn’t expect their difference to give me exactly 2.11.
+          </p>
+          <p>
+            Even if I knew which blob the noisy point came from, I’d still be unsure where it started. That gives me the 2.0.
+            Being unsure which blob it came from adds about 0.11. That’s Eve’s law in our experiment.
+          </p>
+          <p>
+            I know I didn’t finish answering the first question of this post. But this post grew too long, so I’ll leave it as an open question for the second part.
+          </p>
+        </section>
+
+        <section class="post-section">
+          <h2>Open Questions</h2>
+          <ul>
+            <li>How do we put the clean-sample loss and the conditional-score loss in the same units so we can compare them?</li>
+          </ul>
+        </section>
+
+        <section class="post-section">
+          <h2 id="references">References</h2>
+          <ul class="references">
+            <li>
+              <a href="../assets/posts/score-loss-floor/study.html">My Week 13 working notes on the score-loss floor</a>.
+              I worked through the derivation on paper and used Claude to help organize my notes and check the steps I was unsure about.
+              You can see my first attempts next to the explanations. I wrote the first draft of this post by hand,
+              then used Codex to check the math, edit the text, and build the plot and playgrounds.
+            </li>
+            <li><a href="https://doi.org/10.1162/NECO_a_00142">Pascal Vincent, <em>A Connection Between Score Matching and Denoising Autoencoders</em> (2011), Section 4 and Appendix A</a></li>
+            <li><a href="https://github.com/juancopi81/diffusion-research-curriculum/tree/main/mini_projects/checkpoint_02_toy_score_matching">Toy score-matching experiment, training code, and results</a></li>
+            <li><a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w04_conditioning_in_diffusion.md">My notes on conditioning in diffusion and the Gaussian posterior variance</a></li>
+            <li><a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/notes/w07_stat110_conditional_expectation_given_rv.md">My Stat 110 notes on conditional expectation, Adam’s law, and Eve’s law</a></li>
+          </ul>
+        </section>
+      </article>
+
+      <p class="post-nav"><a href="../writing.html">Back to writing</a></p>
+
+      <footer class="footer">
+        <p>Find me online or get in touch.</p>
+        <div class="links">
+          <a href="https://github.com/juancopi81">GitHub</a>
+          <a href="https://huggingface.co/juancopi81">Hugging Face</a>
+          <a href="https://www.linkedin.com/in/juancarlospinerosp/">LinkedIn</a>
+          <a href="https://x.com/juancopi81">X / Twitter</a>
+          <a href="mailto:juancopi_81@hotmail.com">Email</a>
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>

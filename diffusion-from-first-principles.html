@@ -61,12 +61,13 @@
     <aside class="card" aria-labelledby="series-progress">
       <h2 id="series-progress">Where I am now</h2>
       <p>
-        <strong>Phase 2: Linear algebra and generative modeling basics.</strong>
-        I've completed Week 14 of 52, bringing together VAEs, normalizing
-        flows, and a fixed-noise score model in a generative-modeling checkpoint.
+        <strong>Phase 3: Diffusion in Depth.</strong>
+        I'm in Week 18 of 52. I've trained a small diffusion model on MNIST
+        for 30 epochs and can now compare samples from its raw weights with
+        samples from an exponential moving average of those same weights.
       </p>
       <p class="muted">
-        As of <time datetime="2026-10-29">October 29, 2026</time>.
+        As of <time datetime="2026-12-03">December 3, 2026</time>.
         <a href="https://github.com/juancopi81/diffusion-research-curriculum/blob/main/PROGRESS.md">Progress and study artifacts</a>.
         The posts below are selected notes from that work.
       </p>
@@ -256,6 +257,23 @@
             <p>
               A comparison of VAE, RealNVP, and a fixed-noise score toy through
               three experiments, their limitations, and connections to diffusion models.
+            </p>
+          </article>
+        </li>
+      </ol>
+    </section>
+
+    <section class="writing-section" aria-labelledby="score-matching-losses">
+      <h2 id="score-matching-losses">Understanding the score-matching loss</h2>
+      <ol class="series-list" start="15">
+        <li>
+          <article class="post-card">
+            <h3><a href="posts/2026-12-03-you-wont-break-the-floor-part-1.html">You Won’t Break the Floor: Part 1</a></h3>
+            <p class="post-meta">December 3, 2026 · Diffusion · Score matching</p>
+            <p>
+              Why was our validation loss 3.47 when the score error was 1.41?
+              Two kinds of uncertainty give the expected score-objective loss
+              a floor of about 2.11.
             </p>
           </article>
         </li>
