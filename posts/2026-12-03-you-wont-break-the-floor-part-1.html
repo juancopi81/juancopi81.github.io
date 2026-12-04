@@ -400,13 +400,59 @@ elif objective == "score":
             \]
           </div>
           <p>Wonderful! Our training loss finally reveals the two parts we were looking for.</p>
+          <h3>The floor.</h3>
           <p>
-            <strong>The floor.</strong> Notice that \(\frac1d\mathbb E\lVert y-m\rVert^2\) is independent of \(s(x_t)\), our model’s output.
+            Notice that \(\frac1d\mathbb E\lVert y-m\rVert^2\) is independent of \(s(x_t)\), our model’s output.
             Even if our network predicted the marginal score exactly, we’d still have this loss on average over fresh pairs.
+            I’ll have more to say about the floor in the next section.
           </p>
+          <h3 id="score-error">The score error.</h3>
+          <p>We can unpack the term</p>
+          <div class="math-block">
+            \[
+            \frac1d\mathbb E\lVert m-s\rVert^2.
+            \]
+          </div>
+          <p>We set</p>
+          <div class="math-block">
+            \[
+            m(x_t) := \mathbb E[y\mid x_t].
+            \]
+          </div>
+          <p>And</p>
+          <div class="math-block">
+            \[
+            y = \nabla_{x_t}\log p(x_t\mid x_0).
+            \]
+          </div>
+          <p>So</p>
+          <div class="math-block">
+            \[
+            m(x_t) = \mathbb E\!\left[\nabla_{x_t}\log p(x_t\mid x_0)\mid x_t\right].
+            \]
+          </div>
+          <p>This is where <a href="#eq-score-identity">identity (3)</a> kicks in.</p>
+          <div class="math-block">
+            \[
+            \mathbb E\!\left[\nabla_{x_t}\log p(x_t\mid x_0)\mid x_t\right]
+            = \nabla_{x_t}\log p_t(x_t).
+            \]
+          </div>
+          <p>Then our training loss becomes</p>
+          <div class="math-block">
+            \[
+            \begin{aligned}
+            \underbrace{\frac1d\mathbb E\lVert y-s\rVert^2}_{\text{training loss}}
+              &= \underbrace{\frac1d\mathbb E\lVert y-m\rVert^2}_{\text{floor}} \\
+              &\quad + \underbrace{\frac1d\mathbb E\lVert\nabla_{x_t}\log p_t(x_t)-s\rVert^2}_{\text{score error}}.
+            \end{aligned}
+            \]
+          </div>
           <p>
-            <strong>The score error.</strong> This is where <a href="#eq-score-identity">identity (3)</a> kicks in. It tells us that \(m(x_t)\) is the marginal score, \(\nabla_{x_t}\log p_t(x_t)\).
-            So the term we can improve compares the marginal score to the network’s score. That’s what we measured in the “Validation score MSE” column.
+            And we have witnessed an amazing journey! We started by comparing the model’s prediction with the conditional score we calculated from \(x_0\), \(x_t\), and \(\sigma\).
+            We found that this loss has a floor related to the difference between the conditional and marginal scores.
+            The other term of the loss is the one we can improve. It compares the marginal score to the network’s score, which makes sense since our model only sees \(x_t\).
+            That’s what we measured in the “Validation score MSE” column.
           </p>
         </section>
 
